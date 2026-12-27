@@ -172,9 +172,11 @@ function BrowseFilter:OnInitialize()
             return false
         end
 
+        local activityItem = BrowsePanel.ActivityDropdown:GetItem()
+        local isMPlus = activityItem and activityItem.value == 'mplus'
+
         local data = C_LFGList.GetSearchResultMemberCounts(activity:GetID())
         if data then
-            local activityItem = BrowsePanel.ActivityDropdown:GetItem()
             if not activityItem then return true end
 
             local categoryId = activityItem.categoryId
@@ -187,13 +189,13 @@ function BrowseFilter:OnInitialize()
             -- 修复自定义搜索文本时会有不对应的内容出现
             if categoryId ~= activity:GetCategoryID() then return false end
 
-            if activityItem.value == 'mplus' and not CheckDungeonsFilter(activity) then
+            if isMPlus and not CheckDungeonsFilter(activity) then
                 return false
             end
 
             -- 任务1 地下堡121 地下城2 团队3 jjc4 评级9 自定义6
             if categoryId == 2 then
-                if not CheckJobsFilter(data, 1, 1, 3, activity, activityItem.value == 'mplus') then return false end
+                if not CheckJobsFilter(data, 1, 1, 3, activity, isMPlus) then return false end
             elseif categoryId == 3 then
                 if not CheckJobsFilter(data, 2, 6, 22) then return false end
             elseif categoryId == 4 then
@@ -231,32 +233,36 @@ function BrowseFilter:OnInitialize()
             end
         end
 
-        local hasBloodlust, hasBrez = false, false
-        for i = 1, activity:GetNumMembers() do
-            local _, classFile, _, specLocalized = LfgService:GetSearchResultMemberInfo(activity:GetID(), i)
-            if specLocalized == '初始' and next(MEETINGSTONE_CHARACTER_DB.SPEC_FILTER) then return false end
-            if classFile then
-                hasBloodlust = hasBloodlust or BLOODLUST_CLASSES[classFile] or false
-                hasBrez      = hasBrez or BREZ_CLASSES[classFile] or false
-            end
-            -- 职业专精过滤：优先用 classFile+specName 精确匹配，避免同名专精（恢复/奥法等）误筛
-            if specLocalized and next(MEETINGSTONE_CHARACTER_DB.SPEC_FILTER) then
-                local specID = (classFile and classSpecNameToId[classFile] and classSpecNameToId[classFile][specLocalized])
-                    or specNameToId[specLocalized]
-                if specID and MEETINGSTONE_CHARACTER_DB.SPEC_FILTER[specID] == false then
-                    return false
+        -- 职业/专精、嗜血、战复等大秘境专属过滤仅在“赛季地下城”栏目生效，不影响团本及其他分类
+        if isMPlus then
+            local hasSpecFilter = next(MEETINGSTONE_CHARACTER_DB.SPEC_FILTER) ~= nil
+            local hasBloodlust, hasBrez = false, false
+            for i = 1, activity:GetNumMembers() do
+                local _, classFile, _, specLocalized = LfgService:GetSearchResultMemberInfo(activity:GetID(), i)
+                if specLocalized == '初始' and hasSpecFilter then return false end
+                if classFile then
+                    hasBloodlust = hasBloodlust or BLOODLUST_CLASSES[classFile] or false
+                    hasBrez      = hasBrez or BREZ_CLASSES[classFile] or false
+                end
+                -- 职业专精过滤：优先用 classFile+specName 精确匹配，避免同名专精（恢复/奥法等）误筛
+                if specLocalized and hasSpecFilter then
+                    local specID = (classFile and classSpecNameToId[classFile] and classSpecNameToId[classFile][specLocalized])
+                        or specNameToId[specLocalized]
+                    if specID and MEETINGSTONE_CHARACTER_DB.SPEC_FILTER[specID] == false then
+                        return false
+                    end
                 end
             end
-        end
-        -- 嗜血/英勇过滤
-        if MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE == 'has' and not hasBloodlust then return false end
-        if MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE == 'needs' and hasBloodlust then return false end
-        -- 战斗复活过滤
-        if MEETINGSTONE_UI_DB.FILTER_BREZ_STATE == 'has' and not hasBrez then return false end
-        if MEETINGSTONE_UI_DB.FILTER_BREZ_STATE == 'needs' and hasBrez then return false end
-        -- 屏蔽只缺嗜血队伍：人数=4 且无嗜血职业
-        if MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST then
-            if activity:GetNumMembers() == 4 and not hasBloodlust then return false end
+            -- 嗜血/英勇过滤
+            if MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE == 'has' and not hasBloodlust then return false end
+            if MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE == 'needs' and hasBloodlust then return false end
+            -- 战斗复活过滤
+            if MEETINGSTONE_UI_DB.FILTER_BREZ_STATE == 'has' and not hasBrez then return false end
+            if MEETINGSTONE_UI_DB.FILTER_BREZ_STATE == 'needs' and hasBrez then return false end
+            -- 屏蔽只缺嗜血队伍：人数=4 且无嗜血职业
+            if MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST then
+                if activity:GetNumMembers() == 4 and not hasBloodlust then return false end
+            end
         end
 
         return activity:Match(...)

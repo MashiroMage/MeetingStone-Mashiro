@@ -1,5 +1,5 @@
 ## Interface: 120107, 120105, 120100
-## Version: 1.0.4
+## Version: 1.0.5
 ## VersionDate: 20261227
 ## Title: Meeting Stone - Mashiro
 ## Title-zhCN: 集合石 真白版
