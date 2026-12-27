@@ -1,6 +1,6 @@
-## Interface: 120100
-## Version: 1.0.3
-## VersionDate: 20260818
+## Interface: 120107, 120105, 120100
+## Version: 1.0.4
+## VersionDate: 20261227
 ## Title: Meeting Stone - Mashiro
 ## Title-zhCN: 集合石 真白版
 ## Title-zhTW: 集合石 真白版
@@ -9,5 +9,6 @@
 ## LoadManagers: AddonLoader
 ## X-LoadOn-Always: delayed
 ## IconTexture: Interface\AddOns\MeetingStone\Media\Logo
+## X-Curse-Project-ID: 1553401
 
 Load.xml

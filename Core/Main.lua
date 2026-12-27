@@ -1,6 +1,7 @@
 ﻿BuildEnv(...)
 
 local IsAddOnLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+local DisableAddOn = C_AddOns and C_AddOns.DisableAddOn or DisableAddOn
 
 MS_debug = IsAddOnLoaded('!!!!!tdDevTools') and print or nop
 
@@ -15,22 +16,6 @@ function Addon:OnInitialize()
     end)
 
     self:RegisterMessage('MEETINGSTONE_FILTER_DATA_UPDATED')
-
-    self.mountCache = setmetatable({}, {
-        __index = function(t, k)
-            for _, id in ipairs(C_MountJournal.GetMountIDs()) do
-                local displayId = C_MountJournal.GetMountInfoExtraByID(id)
-                if displayId == k then
-                    local v = select(11, C_MountJournal.GetMountInfoByID(id))
-                    t[k] = v
-                    return v
-                end
-            end
-        end
-    })
-    self:RegisterEvent('COMPANION_LEARNED', function()
-        wipe(self.mountCache)
-    end)
 
     local lfgTooManyDialog = _G.StaticPopupDialogs['LFG_LIST_ENTRY_EXPIRED_TOO_MANY_PLAYERS']
     if lfgTooManyDialog and lfgTooManyDialog.text and strlenutf8(lfgTooManyDialog.text) == #lfgTooManyDialog.text then
@@ -63,10 +48,6 @@ function Addon:Toggle()
         end
         Addon:ShowModule('MainPanel')
     end
-end
-
-function Addon:FindMount(id)
-    return id and self.mountCache[id]
 end
 
 function Addon:MEETINGSTONE_FILTER_DATA_UPDATED(_, data)

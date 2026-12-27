@@ -58,24 +58,24 @@ local APPLICANT_ALREADY_TOUGHT = {
 
 function Applicant:Constructor(id, index, activityId, isMythicPlusActivity)
     local info = C_LFGList.GetApplicantInfo(id)
+    if not info then
+        return
+    end
     local status = info.applicationStatus
     local pendingStatus = info.pendingApplicationStatus
     local numMembers = info.numMembers
     local isNew = info.isNew
     local comment = info.comment
     local orderID = info.displayOrderID
-	local name, class, localizedClass, level, itemLevel, honorLevel, tank, healer, damage, assignedRole, relationship, dungeonScore, pvpItemLevel, factionGroup, raceID, specId = C_LFGList.GetApplicantMemberInfo(id, index)
-	local userFactionIndex  = factionGroup
-    local msg, isMeetingStone, progression, pvpRating, source  = DecodeDescriptionData(comment)
+    local name, class, localizedClass, level, itemLevel, honorLevel, tank, healer, damage, assignedRole, relationship, dungeonScore, pvpItemLevel, factionGroup, raceID, specId = C_LFGList.GetApplicantMemberInfo(id, index)
+    local userFactionIndex = factionGroup
+    local msg, isMeetingStone, progression, pvpRating, source = DecodeDescriptionData(comment)
 
-	local activeEntryInfo = C_LFGList.GetActiveEntryInfo();
-	activityID = activeEntryInfo.activityIDs[1]
-	
-	local bestDungeonScoreForEntry = C_LFGList.GetApplicantDungeonScoreForListing(id, index, activityID);
-	local pvpRatingInfo = C_LFGList.GetApplicantPvpRatingInfoForListing(id, index, activityID);
-	
-	 -- local bestDungeonScoreForEntry = nil
-	 -- local pvpRatingInfo = nil
+    local activeEntryInfo = C_LFGList.GetActiveEntryInfo()
+    local activeActivityID = (activeEntryInfo and activeEntryInfo.activityIDs and activeEntryInfo.activityIDs[1]) or activityId
+
+    local bestDungeonScoreForEntry = activeActivityID and C_LFGList.GetApplicantDungeonScoreForListing(id, index, activeActivityID)
+    local pvpRatingInfo = activeActivityID and C_LFGList.GetApplicantPvpRatingInfoForListing(id, index, activeActivityID)
 	
     self:SetID(id)
     self:SetActivityID(activityId)

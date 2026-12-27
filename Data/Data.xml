@@ -9,5 +9,4 @@
     <Script file="Applicant.lua"/>
     <Script file="RecentPlayer.lua"/>
     <Script file="RecentManager.lua"/>
-    <Script file="ProtoBase.lua"/>
 </Ui>

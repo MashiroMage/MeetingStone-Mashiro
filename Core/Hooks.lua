@@ -39,6 +39,7 @@ local sort = sort
 
 local UnitClass = UnitClass
 local UnitGroupRolesAssigned = UnitGroupRolesAssigned
+local C_LFGList_GetSearchResultPlayerInfo = C_LFGList.GetSearchResultPlayerInfo
 local C_LFGList_GetSearchResultMemberInfo = C_LFGList.GetSearchResultMemberInfo
 local hooksecurefunc = hooksecurefunc
 
@@ -73,7 +74,15 @@ end
 
 local function GetCorrectRoleInfo(frame, i)
     if frame.resultID then
-        return C_LFGList_GetSearchResultMemberInfo(frame.resultID, i)
+        if C_LFGList_GetSearchResultPlayerInfo then
+            local info = C_LFGList_GetSearchResultPlayerInfo(frame.resultID, i)
+            if info and (not issecretvalue or not issecretvalue(info)) then
+                return info.assignedRole, info.classFilename, info.className, info.specName, info.isLeader
+            end
+            return
+        elseif C_LFGList_GetSearchResultMemberInfo then
+            return C_LFGList_GetSearchResultMemberInfo(frame.resultID, i)
+        end
     elseif frame == ApplicationViewerFrame then
         return GetPartyMemberInfo(i)
     end
@@ -200,14 +209,14 @@ local function ReplaceGroupRoles(self, numPlayers, _, disabled)
                 icon.leader:SetPoint("TOP", icon.role, 4, 8)
             end
 
-            if roleInfo[4] and flagCheckShowSpecIcon then
+            if roleInfo[2] and roleInfo[4] and flagCheckShowSpecIcon then
                 local spec_id = classNameToSpecId[roleInfo[2] .. roleInfo[4]]
                 if spec_id == nil then
                     icon.role:SetTexture(classNameToSpecIcon[roleInfo[2] .. roleInfo[4]])
                 else
                     icon.role:SetTexture("Interface/AddOns/MeetingStone/Media/SpellIcon/circular_" .. spec_id)
                 end
-            else
+            elseif roleInfo[2] then
                 icon.role:SetTexture("Interface/AddOns/MeetingStone/Media/ClassIcon/" ..
                     string.lower(roleInfo[2]) .. "_flatborder2")
             end

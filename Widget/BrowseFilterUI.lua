@@ -5,14 +5,57 @@ local BrowseFilter = Addon:GetModule('BrowseFilter')
 local MainPanel = Addon:GetModule('MainPanel')
 local Profile = Addon:GetModule('Profile')
 
--- 从 BrowseFilter 取共享工具（在 OnInitialize 之后可用，此处方法体内引用即可）
-local function containsValue(array, value)
-    for i, v in ipairs(array) do
-        if v == value then
-            return true, i
-        end
+-- 统一更新副本复选框的视觉状态（绿色高亮 / 灰白淡出）
+local function updateDungeonBoxStyle(box, checked)
+    local fs = box.Check:GetFontString()
+    if checked then
+        fs:SetTextColor(GREEN_FONT_COLOR.r, GREEN_FONT_COLOR.g, GREEN_FONT_COLOR.b, 1)
+    else
+        fs:SetTextColor(1, 1, 1, 0.5)
     end
-    return false, nil
+end
+
+-- 计算当前激活的过滤条件数量（用于在顶栏“过滤器”按钮显示徽标）
+function BrowsePanel:GetActiveFilterCount()
+    local activityItem = self.ActivityDropdown and self.ActivityDropdown:GetItem()
+    local isMPlus = activityItem and activityItem.value == 'mplus'
+    local count = 0
+
+    if isMPlus then
+        if MEETINGSTONE_UI_DB.DUNGEON_FILTER and next(MEETINGSTONE_UI_DB.DUNGEON_FILTER) then
+            count = count + 1
+        end
+        if MEETINGSTONE_UI_DB.FILTER_TANK_STATE then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_HEALER_STATE then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_BREZ_STATE then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_SAME_CLASS then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST then count = count + 1 end
+        if MEETINGSTONE_CHARACTER_DB.SPEC_FILTER and next(MEETINGSTONE_CHARACTER_DB.SPEC_FILTER) then
+            count = count + 1
+        end
+    else
+        if MEETINGSTONE_UI_DB.FILTER_TANK then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_HEALTH then count = count + 1 end
+        if MEETINGSTONE_UI_DB.FILTER_DAMAGE then count = count + 1 end
+    end
+
+    return count
+end
+
+function BrowsePanel:UpdateFilterButtonBadge()
+    if not self.ExSearchButton then
+        return
+    end
+    local count = self:GetActiveFilterCount()
+    if count > 0 then
+        self.ExSearchButton:SetText(format('过滤器 |cff00ff00(%d)|r', count))
+        self.ExSearchButton:SetTooltip('过滤器', format('当前已启用 %d 项过滤条件，点击展开/收起过滤面板', count))
+    else
+        self.ExSearchButton:SetText('过滤器')
+        self.ExSearchButton:SetTooltip('过滤器', '点击展开/收起过滤面板')
+    end
 end
 
 -- 过滤器按钮（顶栏）
@@ -45,7 +88,7 @@ function BrowsePanel:CreateSeasonFilter()
     do
         GUI:Embed(ExSearchButton, 'Tooltip')
         ExSearchButton:SetTooltipAnchor('ANCHOR_RIGHT')
-        ExSearchButton:SetTooltip('过滤器')
+        ExSearchButton:SetTooltip('过滤器', '点击展开/收起过滤面板')
         ExSearchButton:SetSize(83, 31)
         ExSearchButton:SetPoint('LEFT', self.RefreshButton, 'RIGHT', 0, 0)
         ExSearchButton:SetText('过滤器')
@@ -74,6 +117,7 @@ end
 -- 地下城搜索面板（M+ 专用）
 function BrowsePanel:CreateBlzFilterPanel()
     local Dungeons = BrowseFilter.Dungeons
+    local containsValue = BrowseFilter.containsValue
 
     local BlzFilterPanel = CreateFrame('Frame', nil, self, 'SimplePanelTemplate')
 
@@ -84,7 +128,7 @@ function BrowsePanel:CreateBlzFilterPanel()
 
     do
         GUI:Embed(BlzFilterPanel, 'Refresh')
-        BlzFilterPanel:SetSize(480, 410 + #Dungeons * 15)
+        BlzFilterPanel:SetSize(480, 442 + #Dungeons * 15)
         BlzFilterPanel:SetPoint('TOPLEFT', MainPanel, 'TOPRIGHT', 2, -10)
         BlzFilterPanel:SetFrameLevel(self.ActivityList:GetFrameLevel() + 15)
         BlzFilterPanel:EnableMouse(true)
@@ -107,6 +151,9 @@ function BrowsePanel:CreateBlzFilterPanel()
     enabled.needsDamager = false
     C_LFGList.SaveAdvancedFilter(enabled)
     self.MD = {}
+
+    local dungeonBoxes = {}
+    local roleUpdaters = {}
 
     local function saveAdvancedFilter()
         enabled.difficultyNormal = true
@@ -132,23 +179,56 @@ function BrowsePanel:CreateBlzFilterPanel()
         C_LFGList.SaveAdvancedFilter(enabled)
     end
 
+    local function refreshListAndBadge()
+        self:UpdateFilterButtonBadge()
+        self.ActivityList:Refresh()
+    end
+
+    -- 左列标题区：副本过滤 + 一键清空
+    local inset = BlzFilterPanel.Inset
+    do
+        local leftTitle = inset:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+        leftTitle:SetPoint('TOPLEFT', inset, 'TOPLEFT', 10, -8)
+        leftTitle:SetText('副本过滤')
+        leftTitle:SetTextColor(1, 0.82, 0)
+
+        local clearDungeonsBtn = CreateFrame('Button', nil, inset)
+        clearDungeonsBtn:SetSize(44, 16)
+        clearDungeonsBtn:SetPoint('TOPRIGHT', inset, 'TOPLEFT', 196, -8)
+        local clearDungeonsTxt = clearDungeonsBtn:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
+        clearDungeonsTxt:SetAllPoints()
+        clearDungeonsTxt:SetText('清空')
+        clearDungeonsTxt:SetTextColor(0.5, 0.8, 1)
+        clearDungeonsBtn:SetScript('OnEnter', function() clearDungeonsTxt:SetTextColor(1, 1, 0.3) end)
+        clearDungeonsBtn:SetScript('OnLeave', function() clearDungeonsTxt:SetTextColor(0.5, 0.8, 1) end)
+        clearDungeonsBtn:SetScript('OnClick', function()
+            wipe(MEETINGSTONE_UI_DB.DUNGEON_FILTER)
+            for _, box in ipairs(dungeonBoxes) do
+                box.Check:SetChecked(false)
+                updateDungeonBoxStyle(box, false)
+            end
+            refreshListAndBadge()
+        end)
+
+        local leftSep = inset:CreateTexture(nil, 'ARTWORK')
+        leftSep:SetColorTexture(0.5, 0.5, 0.5, 0.25)
+        leftSep:SetHeight(1)
+        leftSep:SetPoint('TOPLEFT', inset, 'TOPLEFT', 10, -28)
+        leftSep:SetPoint('TOPRIGHT', inset, 'TOPLEFT', 196, -28)
+    end
 
     local function createCheckBox(index, text, checked, value, cbEvent, cbFunc)
-        local Box = Addon:GetClass('CheckBox'):New(BlzFilterPanel.Inset)
-        Box.Check:SetText(text)
+        local Box = Addon:GetClass('CheckBox'):New(inset)
+        Box.Check:SetText(text or tostring(value))
         if index <= #Dungeons then
-            if checked then
-                Box.Check:GetFontString():SetTextColor(GREEN_FONT_COLOR.r, GREEN_FONT_COLOR.g, GREEN_FONT_COLOR.b, 1)
-            else
-                Box.Check:GetFontString():SetTextColor(1, 1, 1, 0.5)
-            end
+            updateDungeonBoxStyle(Box, checked)
         end
         Box.Check:SetChecked(checked)
         Box.dataValue = value
         Box:SetCallback(cbEvent, cbFunc)
         if index == 1 then
-            Box:SetPoint('TOPLEFT', 10, -42)
-            Box:SetPoint('TOPRIGHT', -10, -42)
+            Box:SetPoint('TOPLEFT', 10, -34)
+            Box:SetPoint('TOPRIGHT', -10, -34)
         elseif index == #Dungeons + 1 then
             Box:SetPoint('TOPLEFT', self.MD[index - 1], 'BOTTOMLEFT', 0, -10)
             Box:SetPoint('TOPRIGHT', self.MD[index - 1], 'BOTTOMRIGHT', 0, -10)
@@ -160,47 +240,45 @@ function BrowsePanel:CreateBlzFilterPanel()
         return Box
     end
 
-    local function createFilterBox(index, text, min, cbEvent, cbFunc)
-        local Box = Addon:GetClass('FilterBox'):New(BlzFilterPanel.Inset)
+    local function createFilterBox(index, text, minVal, cbEvent, cbFunc)
+        local Box = Addon:GetClass('FilterBox'):New(inset)
         Box.Check:SetText(text)
         Box.MinBox:SetMinMaxValues(0, 9999)
-        Box.MinBox:SetText(min)
+        Box.MinBox:SetText(minVal or 0)
         Box.MaxBox:SetText(9999)
         Box.MaxBox:SetMinMaxValues(9999, 9999)
         Box.Text:Hide()
         Box.MaxBox:Hide()
         Box:SetCallback(cbEvent, cbFunc)
-        Box:SetPoint('TOPLEFT', self.MD[index - 1], 'BOTTOMLEFT', 0, -10)
-        Box:SetPoint('TOPRIGHT', self.MD[index - 1], 'BOTTOMRIGHT', 0, -10)
+        Box:SetPoint('TOPLEFT', self.MD[index - 1], 'BOTTOMLEFT', 0, -8)
+        Box:SetPoint('TOPRIGHT', self.MD[index - 1], 'BOTTOMRIGHT', 0, -8)
         table.insert(self.MD, Box)
+        return Box
     end
 
     for i, id in ipairs(Dungeons) do
         local name = C_LFGList.GetActivityGroupInfo(id)
         local checked = MEETINGSTONE_UI_DB.DUNGEON_FILTER[id] == true
-        createCheckBox(i, name, checked, id, 'OnChanged', function(box)
-            if box.Check:GetChecked() then
-                MEETINGSTONE_UI_DB.DUNGEON_FILTER[box.dataValue] = true
-                box.Check:GetFontString():SetAlpha(1)
-            else
-                MEETINGSTONE_UI_DB.DUNGEON_FILTER[box.dataValue] = nil
-                box.Check:GetFontString():SetAlpha(0.5)
-            end
-            self.ActivityList:Refresh()
+        local box = createCheckBox(i, name, checked, id, 'OnChanged', function(b)
+            local isChecked = b.Check:GetChecked()
+            MEETINGSTONE_UI_DB.DUNGEON_FILTER[b.dataValue] = isChecked and true or nil
+            updateDungeonBoxStyle(b, isChecked)
+            refreshListAndBadge()
         end)
+        dungeonBoxes[i] = box
     end
 
-    -- 本地职责过滤（替换原 Blizzard API 角色 checkbox）
+    -- 本地职责与功能性职业过滤
+    local dpsBox, sameClassBox, blBox
     do
-        local inset = BlzFilterPanel.Inset
         local lastDungeon = self.MD[#self.MD]
 
-        -- 互斥二选一行：[有XXX] [缺XXX]，点击已激活的按鈕可取消
+        -- 互斥二选一行：[有XXX] [缺XXX]，点击已激活的按钮可取消
         local function createRolePair(hasText, needsText, dbKey, anchor, isFirst)
             local row = CreateFrame('Frame', nil, inset)
             row:SetHeight(22)
-            row:SetPoint('TOPLEFT',  anchor, 'BOTTOMLEFT',  0, isFirst and -12 or -4)
-            row:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, isFirst and -12 or -4)
+            row:SetPoint('TOPLEFT', anchor, 'BOTTOMLEFT', 0, isFirst and -10 or -4)
+            row:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, isFirst and -10 or -4)
 
             local hasBtn = CreateFrame('Button', nil, row, 'UIPanelButtonTemplate')
             hasBtn:SetSize(88, 20)
@@ -221,91 +299,121 @@ function BrowsePanel:CreateBlzFilterPanel()
                 needsBtn:GetFontString():SetTextColor(
                     1,
                     state == 'needs' and 0.5 or 1,
-                    state == 'needs' and 0   or 1)
+                    state == 'needs' and 0 or 1)
             end
 
             hasBtn:SetScript('OnClick', function()
-                if MEETINGSTONE_UI_DB[dbKey] == 'has' then
-                    MEETINGSTONE_UI_DB[dbKey] = nil
-                else
-                    MEETINGSTONE_UI_DB[dbKey] = 'has'
-                end
+                MEETINGSTONE_UI_DB[dbKey] = MEETINGSTONE_UI_DB[dbKey] == 'has' and nil or 'has'
                 updateState()
-                self.ActivityList:Refresh()
+                refreshListAndBadge()
             end)
             needsBtn:SetScript('OnClick', function()
-                if MEETINGSTONE_UI_DB[dbKey] == 'needs' then
-                    MEETINGSTONE_UI_DB[dbKey] = nil
-                else
-                    MEETINGSTONE_UI_DB[dbKey] = 'needs'
-                end
+                MEETINGSTONE_UI_DB[dbKey] = MEETINGSTONE_UI_DB[dbKey] == 'needs' and nil or 'needs'
                 updateState()
-                self.ActivityList:Refresh()
+                refreshListAndBadge()
             end)
 
             updateState()
+            roleUpdaters[#roleUpdaters + 1] = updateState
             return row
         end
 
-        local r1 = createRolePair('有坦克', '缺坦克', 'FILTER_TANK_STATE',      lastDungeon, true)
-        local r2 = createRolePair('有治疗', '缺治疗', 'FILTER_HEALER_STATE',    r1)
+        local r1 = createRolePair('有坦克', '缺坦克', 'FILTER_TANK_STATE', lastDungeon, true)
+        local r2 = createRolePair('有治疗', '缺治疗', 'FILTER_HEALER_STATE', r1)
         local r3 = createRolePair('有嗜血', '缺嗜血', 'FILTER_BLOODLUST_STATE', r2)
-        local r4 = createRolePair('有战复', '缺战复', 'FILTER_BREZ_STATE',      r3)
+        local r4 = createRolePair('有战复', '缺战复', 'FILTER_BREZ_STATE', r3)
 
-        local dpsBox = Addon:GetClass('CheckBox'):New(inset)
-        dpsBox.Check:SetText('缺输出')
-        if MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS == nil then MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS = false end
-        dpsBox.Check:SetChecked(MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS)
-        dpsBox:SetPoint('TOPLEFT',  r4, 'BOTTOMLEFT',  0, -4)
-        dpsBox:SetPoint('TOPRIGHT', r4, 'BOTTOMRIGHT', 0, -4)
-        dpsBox:SetCallback('OnChanged', function()
-            MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS = not MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS
-            self.ActivityList:Refresh()
-        end)
-        -- 加入 MD 链，让 createFilterBox 能锚定到本行下方
-        table.insert(self.MD, dpsBox)
+        local function createLocalToggle(text, dbKey, tooltip, anchor)
+            if MEETINGSTONE_UI_DB[dbKey] == nil then
+                MEETINGSTONE_UI_DB[dbKey] = false
+            end
+            local box = Addon:GetClass('CheckBox'):New(inset)
+            box.Check:SetText(text)
+            box.Check:SetChecked(MEETINGSTONE_UI_DB[dbKey])
+            box:SetPoint('TOPLEFT', anchor, 'BOTTOMLEFT', 0, -4)
+            box:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, -4)
+            box:SetCallback('OnChanged', function()
+                MEETINGSTONE_UI_DB[dbKey] = not MEETINGSTONE_UI_DB[dbKey]
+                refreshListAndBadge()
+            end)
+            if tooltip then
+                GUI:Embed(box.Check, 'Tooltip')
+                box.Check:SetTooltip('说明', tooltip)
+                box.Check:SetTooltipAnchor('ANCHOR_RIGHT')
+            end
+            table.insert(self.MD, box)
+            return box
+        end
 
-        local blBox = Addon:GetClass('CheckBox'):New(inset)
-        blBox.Check:SetText('屏蔽只缺嗜血队伍')
-        if MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST == nil then MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST = false end
-        blBox.Check:SetChecked(MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST)
-        blBox:SetPoint('TOPLEFT',  dpsBox, 'BOTTOMLEFT',  0, -4)
-        blBox:SetPoint('TOPRIGHT', dpsBox, 'BOTTOMRIGHT', 0, -4)
-        blBox:SetCallback('OnChanged', function()
-            MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST = not MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST
-            self.ActivityList:Refresh()
-        end)
-        table.insert(self.MD, blBox)
+        dpsBox       = createLocalToggle('缺输出', 'FILTER_DAMAGE_MPLUS', '仅显示输出位置未满的队伍', r4)
+        sameClassBox = createLocalToggle('屏蔽同职业', 'FILTER_SAME_CLASS', '隐藏队内已有与你相同职业的队伍', dpsBox)
+        blBox        = createLocalToggle('屏蔽只缺嗜血队伍', 'FILTER_HIDE_ONLY_NEED_BLOODLUST', '隐藏人数已达 4 人且队内无嗜血职业的队伍', sameClassBox)
     end
 
-    createFilterBox(#self.MD + 1, LFG_LIST_MINIMUM_RATING, enabled.minimumRating, 'OnChanged', function(box)
+    local ratingBox = createFilterBox(#self.MD + 1, LFG_LIST_MINIMUM_RATING, enabled.minimumRating, 'OnChanged', function(box)
         enabled.minimumRating = box.MinBox:GetNumber()
     end)
 
-    local ResetFilterButton = CreateFrame('Button', nil, BlzFilterPanel, 'UIPanelButtonTemplate')
+    -- 底部操作按钮：[搜索更多队伍] [重置过滤]
+    local SearchMoreButton = CreateFrame('Button', nil, BlzFilterPanel, 'UIPanelButtonTemplate')
     do
-        ResetFilterButton:SetSize(160, 22)
-        ResetFilterButton:SetPoint('BOTTOM', BlzFilterPanel, 'BOTTOM', 0, 3)
-        ResetFilterButton:SetText('搜索更多队伍')
-        ResetFilterButton:SetScript('OnClick', function(button)
+        SearchMoreButton:SetSize(130, 22)
+        SearchMoreButton:SetPoint('BOTTOM', BlzFilterPanel, 'BOTTOM', -58, 3)
+        SearchMoreButton:SetText('搜索更多队伍')
+        SearchMoreButton:SetScript('OnClick', function(button)
             saveAdvancedFilter()
-            for i, v in ipairs(self.MD) do
-                if i <= #Dungeons then
-                    if containsValue(enabled.activities, v.dataValue) then
-                        v.Check:GetFontString():SetTextColor(GREEN_FONT_COLOR.r, GREEN_FONT_COLOR.g, GREEN_FONT_COLOR.b, 1)
-                    else
-                        v.Check:GetFontString():SetTextColor(1, 1, 1, 0.5)
-                    end
-                end
+            for _, box in ipairs(dungeonBoxes) do
+                local checked = MEETINGSTONE_UI_DB.DUNGEON_FILTER[box.dataValue] == true
+                box.Check:SetChecked(checked)
+                updateDungeonBoxStyle(box, checked)
             end
             button:Disable()
             self:DoSearch()
             C_Timer.After(3, function() button:Enable() end)
         end)
     end
+
+    local ResetAllButton = CreateFrame('Button', nil, BlzFilterPanel, 'UIPanelButtonTemplate')
+    do
+        ResetAllButton:SetSize(100, 22)
+        ResetAllButton:SetPoint('LEFT', SearchMoreButton, 'RIGHT', 8, 0)
+        ResetAllButton:SetText('重置过滤')
+        ResetAllButton:SetScript('OnClick', function()
+            wipe(MEETINGSTONE_UI_DB.DUNGEON_FILTER)
+            for _, box in ipairs(dungeonBoxes) do
+                box.Check:SetChecked(false)
+                updateDungeonBoxStyle(box, false)
+            end
+
+            MEETINGSTONE_UI_DB.FILTER_TANK_STATE = nil
+            MEETINGSTONE_UI_DB.FILTER_HEALER_STATE = nil
+            MEETINGSTONE_UI_DB.FILTER_BLOODLUST_STATE = nil
+            MEETINGSTONE_UI_DB.FILTER_BREZ_STATE = nil
+            for _, updateFn in ipairs(roleUpdaters) do
+                updateFn()
+            end
+
+            MEETINGSTONE_UI_DB.FILTER_DAMAGE_MPLUS = false
+            MEETINGSTONE_UI_DB.FILTER_SAME_CLASS = false
+            MEETINGSTONE_UI_DB.FILTER_HIDE_ONLY_NEED_BLOODLUST = false
+            dpsBox.Check:SetChecked(false)
+            sameClassBox.Check:SetChecked(false)
+            blBox.Check:SetChecked(false)
+
+            enabled.minimumRating = 0
+            ratingBox.MinBox:SetText(0)
+            saveAdvancedFilter()
+
+            if self.ResetClassSpecFilter then
+                self:ResetClassSpecFilter(true)
+            end
+
+            refreshListAndBadge()
+        end)
+    end
 end
 
--- 组队职责过滤面板
+-- 组队职责过滤面板（非 M+ 模式）
 function BrowsePanel:CreateExSearchButton()
     local ExFilterPanel = CreateFrame('Frame', nil, self, 'SimplePanelTemplate')
 
@@ -340,6 +448,7 @@ function BrowsePanel:CreateExSearchButton()
         Box:SetPoint('TOPRIGHT', -10, 10 - 20 * index)
         Box:SetCallback('OnChanged', function()
             MEETINGSTONE_UI_DB[DB_Name] = not MEETINGSTONE_UI_DB[DB_Name]
+            self:UpdateFilterButtonBadge()
             self.ActivityList:Refresh()
         end)
         if tooltip then
@@ -349,9 +458,9 @@ function BrowsePanel:CreateExSearchButton()
         end
     end
 
-    createMemberFilter('坦克', 'FILTER_TANK',   '隐藏已有坦克职业的队伍', 1)
-    createMemberFilter('治疗', 'FILTER_HEALTH',  '隐藏已有治疗职业的队伍', 2)
-    createMemberFilter('输出', 'FILTER_DAMAGE',  '隐藏输出职业满的队伍',   3)
+    createMemberFilter('坦克', 'FILTER_TANK', '隐藏已有坦克职业的队伍', 1)
+    createMemberFilter('治疗', 'FILTER_HEALTH', '隐藏已有治疗职业的队伍', 2)
+    createMemberFilter('输出', 'FILTER_DAMAGE', '隐藏输出职业满的队伍', 3)
 end
 
 -- 初始化所有扩展 UI（由 BrowseFilter:OnInitialize 调用）
@@ -360,6 +469,7 @@ function BrowsePanel:InitExtension()
     self:CreateBlzFilterPanel()
     self:CreateExSearchButton()
     self:CreateClassSpecFilter()
+    self:UpdateFilterButtonBadge()
 end
 
 -- 职业专精过滤面板（内嵌在 BlzFilterPanel 右侧列，M+ 专用）
@@ -374,21 +484,18 @@ function BrowsePanel:CreateClassSpecFilter()
     local vSep = inset:CreateTexture(nil, 'ARTWORK')
     vSep:SetColorTexture(0.5, 0.5, 0.5, 0.35)
     vSep:SetWidth(1)
-    vSep:SetPoint('TOP',    inset, 'TOPLEFT',    203, -6)
+    vSep:SetPoint('TOP', inset, 'TOPLEFT', 203, -6)
     vSep:SetPoint('BOTTOM', inset, 'BOTTOMLEFT', 203, 30)
 
-    -- 标题（右列内居中）
+    -- 标题与全选按钮同一行，和左列“副本过滤 / 清空”水平对齐
     local title = inset:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-    title:SetPoint('TOPLEFT',  inset, 'TOPLEFT',  211, -8)
-    title:SetPoint('TOPRIGHT', inset, 'TOPRIGHT',  -8, -8)
+    title:SetPoint('TOPLEFT', inset, 'TOPLEFT', 211, -8)
     title:SetText('职业过滤器')
-    title:SetJustifyH('CENTER')
     title:SetTextColor(1, 0.82, 0)
 
-    -- 全选按钮（标题下方右对齐）
     local allOnBtn = CreateFrame('Button', nil, inset)
     allOnBtn:SetSize(44, 16)
-    allOnBtn:SetPoint('TOPRIGHT', inset, 'TOPRIGHT', -8, -30)
+    allOnBtn:SetPoint('TOPRIGHT', inset, 'TOPRIGHT', -8, -8)
     local allOnTxt = allOnBtn:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
     allOnTxt:SetAllPoints()
     allOnTxt:SetText('全选')
@@ -400,22 +507,21 @@ function BrowsePanel:CreateClassSpecFilter()
     local hSep = inset:CreateTexture(nil, 'ARTWORK')
     hSep:SetColorTexture(0.5, 0.5, 0.5, 0.25)
     hSep:SetHeight(1)
-    hSep:SetPoint('TOPLEFT',  inset, 'TOPLEFT',  211, -50)
-    hSep:SetPoint('TOPRIGHT', inset, 'TOPRIGHT',  -8, -50)
+    hSep:SetPoint('TOPLEFT', inset, 'TOPLEFT', 211, -28)
+    hSep:SetPoint('TOPRIGHT', inset, 'TOPRIGHT', -8, -28)
 
     -- 布局常量
-    local COL_X   = 211   -- 右列起始X（inset内偏移）
-    local ICON_W  = 24    -- 职业图标边长
-    local NAME_W  = 72    -- 职业名固定宽度
-    local SPEC_W  = 22    -- 专精图标边长
-    local SPEC_G  = 4     -- 专精图标间距
-    local ROW_H   = 30    -- 行高
-    local ROW_Y0  = -54   -- 第一行Y（标题+全选行+分隔线下方）
-    -- spec_x0 = COL_X + ICON_W + 4 + NAME_W = 295
+    local COL_X   = 211
+    local ICON_W  = 24
+    local NAME_W  = 72
+    local SPEC_W  = 22
+    local SPEC_G  = 4
+    local ROW_H   = 30
+    local ROW_Y0  = -34
     local SPEC_X0 = COL_X + ICON_W + 4 + NAME_W
 
-    local specButtons = {}  -- specID → button，供批量操作
-    local classBtns   = {}  -- 职业按钮列表，供全选重置
+    local specButtons = {}
+    local classBtns   = {}
 
     for ci, classData in ipairs(ClassSpecData) do
         local rowY = ROW_Y0 - (ci - 1) * ROW_H
@@ -441,9 +547,10 @@ function BrowsePanel:CreateClassSpecFilter()
         classBtn:SetScript('OnEnter', function(self)
             GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
             GameTooltip:SetText(classData.name)
+            GameTooltip:AddLine('点击批量切换该职业全部专精', 0.7, 0.7, 0.7)
             GameTooltip:Show()
         end)
-        classBtn:SetScript('OnLeave', function() GameTooltip:Hide() end)
+        classBtn:SetScript('OnLeave', GameTooltip_Hide)
 
         -- 职业名标签（带职业颜色）
         local nameLabel = inset:CreateFontString(nil, 'ARTWORK', 'GameFontNormalSmall')
@@ -465,8 +572,8 @@ function BrowsePanel:CreateClassSpecFilter()
                 SPEC_X0 + (si - 1) * (SPEC_W + SPEC_G), rowY + 1)
 
             local specIconTex = specBtn:CreateTexture(nil, 'ARTWORK')
-            specIconTex:SetPoint('TOPLEFT',     2,  -2)
-            specIconTex:SetPoint('BOTTOMRIGHT', -2,  2)
+            specIconTex:SetPoint('TOPLEFT', 2, -2)
+            specIconTex:SetPoint('BOTTOMRIGHT', -2, 2)
             specIconTex:SetTexture(spec.icon)
 
             local specDesatTex = specBtn:CreateTexture(nil, 'OVERLAY')
@@ -479,17 +586,17 @@ function BrowsePanel:CreateClassSpecFilter()
             specBtn:SetChecked(isEnabled)
             if not isEnabled then specBtn.desatOverlay:Show() end
 
+            local specID = spec.id
             specBtn:SetScript('OnEnter', function(self)
                 GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
                 GameTooltip:SetText(spec.name)
+                GameTooltip:AddLine(specFilter[specID] == false and '|cffff5555已屏蔽|r（点击恢复显示）' or '|cff55ff55显示中|r（点击屏蔽该专精）', 0.8, 0.8, 0.8)
                 GameTooltip:Show()
             end)
-            specBtn:SetScript('OnLeave', function() GameTooltip:Hide() end)
+            specBtn:SetScript('OnLeave', GameTooltip_Hide)
 
-            local specID = spec.id
             specBtn:SetScript('OnClick', function(self)
-                -- 从 specFilter 读取当前状态来切换（不依赖 GetChecked 的自动切换）
-                local nowEnabled = (specFilter[specID] == false)  -- 当前被过滤 → 点击后启用
+                local nowEnabled = (specFilter[specID] == false)
                 if nowEnabled then specFilter[specID] = nil else specFilter[specID] = false end
                 self:SetChecked(nowEnabled)
                 self.desatOverlay:SetShown(not nowEnabled)
@@ -501,6 +608,7 @@ function BrowsePanel:CreateClassSpecFilter()
                 classBtn:SetChecked(anyEnabled)
                 classBtn.desatOverlay:SetShown(not anyEnabled)
 
+                BrowsePanel:UpdateFilterButtonBadge()
                 BrowsePanel.ActivityList:Refresh()
             end)
 
@@ -518,7 +626,6 @@ function BrowsePanel:CreateClassSpecFilter()
 
         -- 职业图标点击：批量切换该职业所有专精
         classBtn:SetScript('OnClick', function(self)
-            -- 若该职业有任一专精被过滤则全部启用，否则全部过滤
             local hasFiltered = false
             for _, spec in ipairs(classData.specs) do
                 if specFilter[spec.id] == false then hasFiltered = true; break end
@@ -534,14 +641,14 @@ function BrowsePanel:CreateClassSpecFilter()
                     sb.desatOverlay:SetShown(not nowEnabled)
                 end
             end
+            BrowsePanel:UpdateFilterButtonBadge()
             BrowsePanel.ActivityList:Refresh()
         end)
 
         classBtns[ci] = { btn = classBtn, specBtns = specBtns, classData = classData }
     end
 
-    -- 全选：清除所有过滤，恢复所有按钮为选中
-    allOnBtn:SetScript('OnClick', function()
+    function BrowsePanel:ResetClassSpecFilter(silent)
         for specID in pairs(specFilter) do
             specFilter[specID] = nil
         end
@@ -553,7 +660,15 @@ function BrowsePanel:CreateClassSpecFilter()
                 sb.desatOverlay:Hide()
             end
         end
-        BrowsePanel.ActivityList:Refresh()
+        if not silent then
+            BrowsePanel:UpdateFilterButtonBadge()
+            BrowsePanel.ActivityList:Refresh()
+        end
+    end
+
+    -- 全选：清除所有职业专精过滤
+    allOnBtn:SetScript('OnClick', function()
+        BrowsePanel:ResetClassSpecFilter(false)
     end)
 end
 
@@ -594,6 +709,7 @@ function BrowsePanel:ToggleActivityMenu(anchor, activity)
             text = '屏蔽队长',
             func = function()
                 local name = activity:GetLeader()
+                if not name then return end
                 BrowsePanel.IgnoreLeaderOnly[name] = true
                 if MEETINGSTONE_UI_DB.IGNORE_TIPS_LOG then
                     print(name .. ' 已加入黑名单')
@@ -606,6 +722,7 @@ function BrowsePanel:ToggleActivityMenu(anchor, activity)
             hidden = function() return not Profile:GetEnableIgnoreTitle() end,
             func = function()
                 local title = activity:GetSummary()
+                if not title then return end
                 if MEETINGSTONE_UI_DB.IGNORE_TIPS_LOG then
                     print('添加过滤：', title)
                 end
@@ -617,19 +734,11 @@ function BrowsePanel:ToggleActivityMenu(anchor, activity)
             text = '复制队长名字',
             func = function()
                 local name = activity:GetLeader()
+                if not name then return end
                 print(name)
                 GUI:CallUrlDialog(name)
             end,
         },
         { text = CANCEL },
     }, 'cursor')
-end
-
--- 获取当前副本过滤状态
-function BrowsePanel:GetExSearches()
-    local filters = {}
-    for _, box in ipairs(self.MD) do
-        filters[box.dungeonName] = { enable = not not box.Check:GetChecked() }
-    end
-    return filters
 end

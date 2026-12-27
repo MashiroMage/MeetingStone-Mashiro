@@ -3,6 +3,10 @@ BuildEnv(...)
 Profile = Addon:NewModule('Profile', 'AceEvent-3.0')
 
 function Profile:OnInitialize()
+    if self.gdb then
+        return
+    end
+
     local gdb = {
         global = {
             ActivityProfiles  = {

@@ -28,14 +28,7 @@ function BrowseFilter:OnInitialize()
         MEETINGSTONE_UI_DB.IGNORE_LIST = {}
     end
 
-    if MEETINGSTONE_CHARACTER_DB.Remix then
-        Dungeons = { 127, 128, 112, 114, 115, 120, 113, 117, 118, 121, 119, 129, 133 }
-    else
-        -- 12.1 S2 大秘境轮换（2026-08-20）
-        -- 毒牙祭坛(420), 夺目谷(382), 密谋小径(396), 虚空之痕竞技场(398),
-        -- 纳洛拉克的洞穴(392), 红玉新生法池(306), 诸王之眠(141), 塞塔里斯神庙(139)
-        Dungeons = { 420, 382, 396, 398, 392, 306, 141, 139 }
-    end
+    Dungeons = GetSeasonDungeons()
     -- 暴露给 BrowseFilterUI 使用
     BrowseFilter.Dungeons = Dungeons
     BrowseFilter.containsValue = containsValue
@@ -238,10 +231,6 @@ function BrowseFilter:OnInitialize()
             end
         end
 
-        if BrowsePanel.ActivityDropdown:GetText() == activitytypeText1 and BrowsePanel.MDSearchs then
-            if not BrowsePanel.MDSearchs[activity:GetName()] then return false end
-        end
-
         local hasBloodlust, hasBrez = false, false
         for i = 1, activity:GetNumMembers() do
             local _, classFile, _, specLocalized = LfgService:GetSearchResultMemberInfo(activity:GetID(), i)
@@ -297,11 +286,13 @@ function BrowseFilter:OnInitialize()
     lfgStatusFrame:SetScript('OnEvent', function(_, _, resultid, status, _, title)
         if not resultid or status ~= 'inviteaccepted' then return end
         local info = C_LFGList.GetSearchResultInfo(resultid)
-        local activityID
-        for _, v in pairs(info.activityIDs) do
-            activityID = v; break
+        if not info or (issecretvalue and issecretvalue(info)) or not info.activityIDs then
+            return
         end
-        if not activityID then return end
+        local activityID = info.activityIDs[1]
+        if not activityID or (issecretvalue and issecretvalue(activityID)) then
+            return
+        end
         local name = C_LFGList.GetActivityFullName(activityID) or '未知活动'
         print('>>>> 队伍详情：' .. name .. ' - ' .. (title or ''))
     end)

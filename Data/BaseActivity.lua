@@ -60,79 +60,25 @@ end
 
 function BaseActivity:UpdateCustomData(comment, title)
     local valid, summary, proto = DecodeCommetData(comment)
-    if not valid then
+    if not valid or proto then
         return false
     end
 
-    if proto then
-        return false
-    end
-
-    if proto then
-        local customId = proto:GetCustomID()
-        if customId == 0 then
-            customId = nil
-        end
-        local changeTo = ACTIVITY_CUSTOM_CHANGETO[customId]
-        if changeTo then
-            customId = nil
-            self:SetActivityID(changeTo)
-        end
-        self:SetVersion(proto:GetVersion())
-        self:SetMode(proto:GetMode())
-        self:SetLoot(proto:GetLoot())
-        self:SetSummary(summary)
-        self:SetComment(nil)
-        self:SetCustomID(customId)
-        self:SetMinLevel(proto:GetMinLevel() or 1)
-        self:SetMaxLevel(proto:GetMaxLevel() or MAX_PLAYER_LEVEL)
-        self:SetPvPRating(proto:GetPvPRating() or 0)
-        self:SetSource(proto:GetAddonSource())
-        self:SetSavedInstance(proto:GetSavedInstance())
-        self:SetIsMeetingStone(true)
-
-        local check = proto:GetCheck()
-        if check ~= nil and check ~= format('%s-%s-%s', self:GetModeText(), self:GetLootText(), self:GetName()) then
-            MS_debug('invalid check', check)
-            return false
-        end
-
-        if title ~= format('%s-%s-%s-%s', L['集合石'], self:GetLootText(), self:GetModeText(), self:GetName()) then
-            MS_debug('invalid title', title)
-            return false
-        end
-
-        creator = creator and Ambiguate(creator, 'none')
-        if creator and creator ~= self:GetLeader() then
-            self:SetLeaderClass(nil)
-            self:SetLeaderItemLevel(nil)
-            self:SetLeaderPvPRating(nil)
-            self:SetLeaderProgression(nil)
-            self:SetLeaderHonorLevel(nil)
-        else
-            self:SetLeaderClass(proto:GetLeaderClass())
-            self:SetLeaderItemLevel(proto:GetLeaderItemLevel())
-            self:SetLeaderPvPRating(proto:GetLeaderPvpRating())
-            self:SetLeaderProgression(proto:GetLeaderProgression())
-            self:SetLeaderHonorLevel(proto:GetLeaderHonorLevel())
-        end
-    else
-        self:SetVersion(nil)
-        self:SetMode(0xFF)
-        self:SetLoot(0xFF)
-        self:SetLeaderClass(nil)
-        self:SetLeaderItemLevel(nil)
-        self:SetLeaderProgression(nil)
-        self:SetSummary(title)
-        self:SetComment(summary)
-        self:SetCustomID(nil)
-        self:SetMinLevel(1)
-        self:SetMaxLevel(MAX_PLAYER_LEVEL)
-        self:SetPvPRating(0)
-        self:SetSource(nil)
-        self:SetSavedInstance(nil)
-        self:SetIsMeetingStone(false)
-    end
+    self:SetVersion(nil)
+    self:SetMode(0xFF)
+    self:SetLoot(0xFF)
+    self:SetLeaderClass(nil)
+    self:SetLeaderItemLevel(nil)
+    self:SetLeaderProgression(nil)
+    self:SetSummary(title)
+    self:SetComment(summary)
+    self:SetCustomID(nil)
+    self:SetMinLevel(1)
+    self:SetMaxLevel(MAX_PLAYER_LEVEL)
+    self:SetPvPRating(0)
+    self:SetSource(nil)
+    self:SetSavedInstance(nil)
+    self:SetIsMeetingStone(false)
 
     return true
 end

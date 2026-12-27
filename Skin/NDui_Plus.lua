@@ -582,18 +582,19 @@ local function defaultcvar()
             end)
         end
     
-        -- MeetingStoneEX
-        if C_AddOns.IsAddOnLoaded("MeetingStoneEX") then
+        -- 内置扩展过滤面板（原 MeetingStoneEX 已合并至主体）
+        do
             if BrowsePanel then
                 local ExSearchButton = BrowsePanel.ExSearchButton
                 if ExSearchButton then
                     reskinStretchButton(ExSearchButton)
                 end
-    
+
                 local BlzFilterPanel = BrowsePanel.BlzFilterPanel
                 if BlzFilterPanel then
-                    --ExSearchPanel:SetPoint("TOPLEFT", MSEnv.MainPanel, "TOPRIGHT", 3, -30)
-                    BlzFilterPanel.bg:SetBackdropBorderColor(1, 1, 1, 1)
+                    if BlzFilterPanel.bg then
+                        BlzFilterPanel.bg:SetBackdropBorderColor(1, 1, 1, 1)
+                    end
                     for _, child in pairs {BlzFilterPanel:GetChildren()} do
                         if child:GetObjectType() == "Button" then
                             if child:GetText() then
@@ -621,8 +622,9 @@ local function defaultcvar()
                 
                 local ExFilterPanel = BrowsePanel.ExFilterPanel
                 if ExFilterPanel then
-                    --ExSearchPanel:SetPoint("TOPLEFT", MSEnv.MainPanel, "TOPRIGHT", 3, -30)
-                    ExFilterPanel.bg:SetBackdropBorderColor(1, 1, 1, 1)
+                    if ExFilterPanel.bg then
+                        ExFilterPanel.bg:SetBackdropBorderColor(1, 1, 1, 1)
+                    end
                     for _, child in pairs {ExFilterPanel:GetChildren()} do
                         if child:GetObjectType() == "Button" then
                             if child:GetText() then

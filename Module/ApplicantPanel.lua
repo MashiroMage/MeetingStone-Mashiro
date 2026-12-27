@@ -3,8 +3,6 @@ BuildEnv(...)
 
 ApplicantPanel = Addon:NewModule(CreateFrame('Frame', nil, ManagerPanel), 'ApplicantPanel', 'AceEvent-3.0', 'AceTimer-3.0')
 
-local AllMythicChallengeMaps = {691,695,699,703,705,709,713,717}
-
 local function _PartySortHandler(applicant)
     return applicant:GetNumMembers() > 1 and format('%08x', applicant:GetID())
 end
@@ -300,17 +298,13 @@ function ApplicantPanel:UpdateApplicantsList()
 
     if applicants and C_LFGList.HasActiveEntryInfo() then
         local info = C_LFGList.GetActiveEntryInfo()
-        local isMythicPlusActivity = info.isMythicPlusActivity
-        local activityID  = info.activityIDs[1]
-		-- print(activityID)
-		-- --2022-11-17
-		-- local activityInfo = C_LFGList.GetActivityInfoTable(activityId);
-		-- local isMythicPlusActivity = activityInfo.isMythicActivity;	
-        --local isMythicPlusActivity = select(13, C_LFGList.GetActivityInfo(activityID))
-        for i, id in ipairs(applicants) do
-            local numMembers = C_LFGList.GetApplicantInfo(id).numMembers
-            for i = 1, numMembers do
-                tinsert(list, Applicant:New(id, i, activityID, isMythicPlusActivity))
+        local activityID = info and info.activityIDs and info.activityIDs[1]
+        local isMythicPlusActivity = activityID and IsMythicPlusActivity(activityID) or false
+        for _, id in ipairs(applicants) do
+            local appInfo = C_LFGList.GetApplicantInfo(id)
+            local numMembers = appInfo and appInfo.numMembers or 0
+            for memberIdx = 1, numMembers do
+                tinsert(list, Applicant:New(id, memberIdx, activityID, isMythicPlusActivity))
             end
         end
 
@@ -387,9 +381,8 @@ end
 
 function ApplicantPanel:UpdateAutoInvite()
     if Profile:GetSetting('AUTO_INVITE_JOIN') and UnitIsGroupLeader('player') then
-		ConsoleExec("profanityFilter 1")
         local applicants = C_LFGList.GetApplicants() or {}
-        for k, v in pairs(applicants) do
+        for _, v in pairs(applicants) do
             if self:CheckCanInvite(v) then
                 C_LFGList.InviteApplicant(v)
             end
@@ -399,12 +392,15 @@ end
 
 function ApplicantPanel:CheckCanInvite(id)
     local applicantInfo = C_LFGList.GetApplicantInfo(id)
+    if not applicantInfo then
+        return
+    end
     local status = applicantInfo.applicationStatus
     local numMembers = applicantInfo.numMembers
-	
-	--2022-11-17
-	local activityInfo = C_LFGList.GetActivityInfoTable(CreatePanel:GetCurrentActivity():GetActivityID());
-	local numAllowed = activityInfo.maxNumPlayers;
+
+    local currentActivity = CreatePanel:GetCurrentActivity()
+    local activityInfo = currentActivity and C_LFGList.GetActivityInfoTable(currentActivity:GetActivityID())
+    local numAllowed = activityInfo and activityInfo.maxNumPlayers or 0
     
     if numAllowed == 0 then
         numAllowed = MAX_RAID_MEMBERS

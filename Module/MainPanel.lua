@@ -164,7 +164,7 @@ function MainPanel:OnInitialize()
             self.GameTooltip:Hide()
         end)
         CopyUpdUrlBtn:SetScript('OnClick', function()
-            ApplyUrlButton(CopyUpdUrlBtn, 'https://mashiromage.online/meetingstone/')
+            GUI:CallUrlDialog('https://mashiromage.online/meetingstone/')
         end)
     end
 end
@@ -280,27 +280,28 @@ function MainPanel:OpenActivityTooltip(activity, tooltip)
         local classInfo = {}
         for i = 1, activity:GetNumMembers() do
             local role, class, classLocalized, specLocalized = LfgService:GetSearchResultMemberInfo(activity:GetID(), i)
-            if (class) then
-                classInfo[class .. specLocalized] = {
-                    name = classLocalized,
+            if class then
+                local specText = specLocalized or ''
+                local key = class .. specText
+                classInfo[key] = {
+                    name = classLocalized or class,
                     color = RAID_CLASS_COLORS[class] or NORMAL_FONT_COLOR,
-                    spec = specLocalized
+                    spec = specText,
                 }
-                if not roles[role] then roles[role] = {} end
-                if not roles[role][class .. specLocalized] then roles[role][class .. specLocalized] = 0 end
-                roles[role][class .. specLocalized] = roles[role][class .. specLocalized] + 1
+                if role then
+                    if not roles[role] then roles[role] = {} end
+                    roles[role][key] = (roles[role][key] or 0) + 1
+                end
             end
         end
 
         for role, classes in pairs(roles) do
-            tooltip:AddLine(_G[role] .. ": ")
+            tooltip:AddLine((_G[role] or role) .. ": ")
             for classAndspec, count in pairs(classes) do
-                local text = "   "
-                if count > 1 then text = text .. count .. " " else text = text .. "   " end
-                text = text ..
-                    "|c" ..
-                    classInfo[classAndspec].color.colorStr ..
-                    classInfo[classAndspec].name .. " - " .. classInfo[classAndspec].spec .. "|r "
+                local info = classInfo[classAndspec]
+                local text = count > 1 and ("   " .. count .. " ") or "      "
+                local specSuffix = info.spec ~= '' and (" - " .. info.spec) or ""
+                text = text .. "|c" .. info.color.colorStr .. info.name .. specSuffix .. "|r "
                 tooltip:AddLine(text)
             end
         end
@@ -367,8 +368,6 @@ function MainPanel:OpenActivityTooltip(activity, tooltip)
     tooltip:Show()
 end
 
-local FACTION_STRINGS = { [0] = '|cff00ff00' .. FACTION_HORDE .. '|r', [1] = '|cff00ff00' .. FACTION_ALLIANCE .. '|r' };
-
 function MainPanel:OpenApplicantTooltip(applicant)
     local GameTooltip = self.GameTooltip
     local name = applicant:GetName()
@@ -380,13 +379,11 @@ function MainPanel:OpenApplicantTooltip(applicant)
     local useHonorLevel = applicant:IsUseHonorLevel()
     local specId = applicant:GetSpecID()
 
-    
-
     GameTooltip:SetOwner(self, 'ANCHOR_NONE')
     GameTooltip:SetPoint('TOPLEFT', self, 'TOPRIGHT', 0, 0)
 
     if name then
-        local classTextColor = RAID_CLASS_COLORS[class]
+        local classTextColor = RAID_CLASS_COLORS[class] or NORMAL_FONT_COLOR
         GameTooltip:AddHeader(name, classTextColor.r, classTextColor.g, classTextColor.b)
         local classSpecializationName = localizedClass
         if specId then

@@ -160,25 +160,24 @@ function GetActivityCode(activityId, customId, categoryId, groupId)
     return format('%d-%d-%d-%d', categoryId or 0, groupId or 0, activityId or 0, customId or 0)
 end
 
---2022-11-17
 function IsUseHonorLevel(activityId)
     if activityId then
-        local activityInfo = C_LFGList.GetActivityInfoTable(activityId);
-        return activityId and activityInfo.useHonorLevel;
+        local activityInfo = C_LFGList.GetActivityInfoTable(activityId)
+        return activityInfo and activityInfo.useHonorLevel
     end
 end
 
 function IsMythicPlusActivity(activityId)
     if activityId then
-        local activityInfo = C_LFGList.GetActivityInfoTable(activityId);
-        return activityId and activityInfo.isMythicPlusActivity;
+        local activityInfo = C_LFGList.GetActivityInfoTable(activityId)
+        return activityInfo and activityInfo.isMythicPlusActivity
     end
 end
 
 function IsRatedPvpActivity(activityId)
     if activityId then
-        local activityInfo = C_LFGList.GetActivityInfoTable(activityId);
-        return activityId and activityInfo.isRatedPvpActivity;
+        local activityInfo = C_LFGList.GetActivityInfoTable(activityId)
+        return activityInfo and activityInfo.isRatedPvpActivity
     end
 end
 
@@ -257,7 +256,11 @@ function GetActivityName(activityId, customId)
 end
 
 function GetActivityShortName(activityId, customId)
-    return customId and ACTIVITY_CUSTOM_SHORT_NAMES[customId] or select(2, C_LFGList.GetActivityInfo(activityId))
+    if customId and ACTIVITY_CUSTOM_SHORT_NAMES[customId] then
+        return ACTIVITY_CUSTOM_SHORT_NAMES[customId]
+    end
+    local activityInfo = activityId and C_LFGList.GetActivityInfoTable(activityId)
+    return activityInfo and activityInfo.shortName or ''
 end
 
 function GetModeName(mode)
@@ -279,23 +282,6 @@ end
 
 function GetFullVersion(version)
     return version:gsub('(%d)(%d)(%d%d)', '%10%200.%3')
-end
-
-function FormatActivitiesSummaryUrl(summary, url)
-    return (summary:gsub('{URL([^}]*)}', function(info)
-        local path, text = info:match('^(.*):(.+)$')
-        if not path then
-            path = info
-            text = url .. path
-        end
-        return format('|Hurl:%s%s|h|cff00ffff[%s]|r|h', url, path, text)
-    end):gsub('{QR([^:}]+):([^}]+)}', function(title, info)
-        return format('|Hqrcode:%s|h|cffff64ec[%s]|r|h', info, title)
-    end))
-end
-
-function SummaryToHtml(text)
-    return text:gsub('^', '<html><body><p>　　'):gsub('$', '</p></body></html>'):gsub('[\r\n]+', '</p><p>　　')
 end
 
 CheckSpamWord, ClearSpamWordCache = memorize.normal(function(word)
@@ -333,24 +319,6 @@ CheckContent, ClearCheckContentCache = memorize.normal(function(content)
     end
     return false
 end)
-
-function PlayerHasPet(name)
-    return select(2, C_PetJournal.FindPetIDByName(name)) ~= nil
-end
-
-function PlayerHasItem(id)
-    for i = -3, 11 do
-        for j = 1, GetContainerNumSlots(i) do
-            if GetContainerItemID(i, j) == id then
-                return true
-            end
-        end
-    end
-end
-
-function PlayerHasMount(id)
-    return Addon:FindMount(id)
-end
 
 function IsSoloCustomID(customId)
     return customId == SOLO_HIDDEN_CUSTOM_ID or customId == SOLO_VISIBLE_CUSTOM_ID
@@ -403,55 +371,28 @@ function GetGuildName()
     return name and GetFullName(name, realm) or nil
 end
 
-function UnpackIds(data)
-    local min_id, data = data:match('^(%d+):(.+)$')
-    min_id = tonumber(min_id)
-
-    data = Base64:DeCode(data)
-
-    local list = {}
-    local offset = 0
-    local byte, b
-    for i = 1, #data do
-        byte = data:byte(i)
-        for j = 7, 0, -1 do
-            b = bit.band(byte, bit.lshift(1, j)) > 0 and 1 or 0
-            if b == 1 then
-                table.insert(list, min_id + offset)
-            end
-            offset = offset + 1
-        end
-    end
-    return list
-end
-
 function ListToMap(list)
     local map = {}
-    do
-        for i, v in pairs(list) do
-            map[v] = true
-        end
+    for _, v in pairs(list) do
+        map[v] = true
     end
     return map
 end
 
 GetAutoCompleteItem = setmetatable({}, {
     __index = function(t, activityId)
-        --2022-11-17
-        --local name, shortName, category, group, iLevel, filters, minLevel, maxMembers, displayType =
-        -- C_LFGList.GetActivityInfo(activityId)
-
-        local activityInfo = C_LFGList.GetActivityInfoTable(activityId);
-        local name = activityInfo.fullName;
-        local shortName = activityInfo.shortName;
-        local category = activityInfo.categoryID;
-        local group = activityInfo.groupFinderActivityGroupID;
-        local filters = activityInfo.filters;
-
-        local iLevel = activityInfo.ilvlSuggestion;
-        local minLevel = activityInfo.minLevel;
-        local maxMembers = activityInfo.maxNumPlayers;
-        local displayType = activityInfo.displayType;
+        local activityInfo = C_LFGList.GetActivityInfoTable(activityId)
+        if not activityInfo then
+            return {
+                name = '',
+                order = 0xffff,
+                activityId = activityId,
+                code = GetActivityCode(activityId),
+            }
+        end
+        local name = activityInfo.fullName
+        local category = activityInfo.categoryID
+        local group = activityInfo.groupFinderActivityGroupID
 
         t[activityId] = {
             name = name,
@@ -465,15 +406,6 @@ GetAutoCompleteItem = setmetatable({}, {
         return t[activityId]
     end,
 })
-
-function FormatSummary(text, tbl)
-    return text:gsub('{{([%w_]+)}}', function(key)
-        if type(tbl[key]) == 'function' then
-            return tbl[key](tbl) or ''
-        end
-        return tbl[key] or ''
-    end)
-end
 
 local function UrlButtonOnClick(self)
     GUI:CallUrlDialog(self.url)
@@ -489,107 +421,6 @@ function ApplyUrlButton(button, url)
     end
 end
 
-
--- ****** Fix ColorMixin issue from 11.0 - Start ****** --
-local CreateColor = CreateColor
---- ColorMixin is a mixin that provides functionality for working with colors.
----@class ColorMixin : table
-ColorMixin = {}
-
----@class colorRGB : table, ColorMixin
----@field r number
----@field g number
----@field b number
-
----Sets the RGBA values of the color.
----@param r number The red component of the color (0-1).
----@param g number The green component of the color (0-1).
----@param b number The blue component of the color (0-1).
----@param a? number The alpha component of the color (0-1).
-function ColorMixin:SetRGBA(r, g, b, a) end
-
----Sets the RGB values of the color.
----@param r number The red component of the color (0-1).
----@param g number The green component of the color (0-1).
----@param b number The blue component of the color (0-1).
-function ColorMixin:SetRGB(r, g, b) end
-
----Returns the RGB values of the color.
----@return number r
----@return number g
----@return number b
-function ColorMixin:GetRGB() return 0, 0, 0 end
-
----Returns the RGB values of the color as bytes (0-255).
----@return number red
----@return number green
----@return number blue
-function ColorMixin:GetRGBAsBytes() return 0, 0, 0 end
-
----Returns the RGBA values of the color.
----@return number red
----@return number green
----@return number blue
----@return number alpha
-function ColorMixin:GetRGBA() return 0, 0, 0, 0 end
-
----Returns the RGBA values of the color as bytes (0-255).
----@return number red
----@return number green
----@return number blue
----@return number alpha
-function ColorMixin:GetRGBAAsBytes() return 0, 0, 0, 0 end
-
----Checks if the RGB values of this color are equal to another color.
----@param otherColor table The other color to compare with.
----@return boolean bIsEqual if the RGB values are equal, false otherwise.
-function ColorMixin:IsRGBEqualTo(otherColor) return true end
-
----Checks if this color is equal to another color.
----@param otherColor table The other color to compare with.
----@return boolean True if the RGB and alpha values are equal, false otherwise.
-function ColorMixin:IsEqualTo(otherColor) return true end
-
----Generates a hexadecimal color string with alpha.
----@return string hexadecimal color string with alpha.
-function ColorMixin:GenerateHexColor() return "" end
-
----Generates a hexadecimal color string without alpha.
----@return string hexadecimal color string without alpha.
-function ColorMixin:GenerateHexColorNoAlpha() return "" end
-
----Generates a hexadecimal color markup string.
----@return string hexadecimal color markup string.
-function ColorMixin:GenerateHexColorMarkup() return "" end
-
--- Function to convert RGB values to hexadecimal string
-function ColorMixin:RGBToHex(r, g, b)
-    -- Convert normalized RGB values to 0-255 range
-    local red = math.floor(r * 255 + 5)
-    local green = math.floor(g * 255 + 5)
-    local blue = math.floor(b * 255 + 5)
-
-    -- Ensure values are within range
-    red = math.max(0, math.min(255, red))
-    green = math.max(0, math.min(255, green))
-    blue = math.max(0, math.min(255, blue))
-
-    -- Convert to hexadecimal format
-    return string.format("%02X%02X%02X", red, green, blue)
-end
-
----Wraps the given text in a color code using this color.
----@param text string The text to wrap.
----@return string The wrapped text with the color code.
-function ColorMixin:WrapTextInColorCode(text)
-    local color = CreateColor(self.r, self.g, self.b, 1)
-    local hex = color:GenerateHexColor()
-    return "|c" .. hex .. text .. "|r"
-end
-
--- ****** Fix ColorMixin issue from 11.0 - End ****** --
-
--- code from nga
 -- originally sourced from Blizzard_Deprecated/Deprecated_10_1_5.lua
 function GetTexCoordsForRoleSmallCircle(role)
     if (role == 'TANK') then

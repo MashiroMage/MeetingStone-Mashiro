@@ -1,0 +1,12 @@
+package-as: MeetingStone
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - ReadMe.md
+  - CHANGELOG.md
+  - .github
+  - .gitignore
+  - .pkgmeta

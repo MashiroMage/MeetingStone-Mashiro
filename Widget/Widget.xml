@@ -10,11 +10,9 @@
     <Script file="ApplicantItem.lua"/>
     <Script file="Button.lua"/>
     <Script file="Cover.lua"/>
-    <Script file="BossCheckBox.lua"/>
     <Script file="InputDialog.lua"/>
     <Script file="SpamWordItem.lua"/>
     <Script file="EditDialog.lua"/>
     <Script file="RecentItem.lua"/>
     <Script file="FilterBox.lua"/>
-    <Script file="CountdownButton.lua"/>
 </Ui>

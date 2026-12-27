@@ -8,17 +8,9 @@ function CreatePanel:OnInitialize()
 
     self:SetPoint('TOPLEFT')
     self:SetPoint('BOTTOMLEFT')
-    local panelWidth=169 --219
+    local panelWidth = 169
     self:SetWidth(panelWidth)
 
-	local gameLocale = GetLocale()
-	local shortlang
-	if gameLocale == "zhTW" then
-		shortlang = 'TW'
-	else
-		shortlang = 'CN'
-	end
-	
     local line = GUI:GetClass('VerticalLine'):New(self) do
         line:SetPoint('TOPLEFT', self, 'TOPRIGHT', -3, 5)
         line:SetPoint('BOTTOMLEFT', self, 'BOTTOMRIGHT', -3, -5)
@@ -315,27 +307,19 @@ function CreatePanel:OnInitialize()
         CrossFactionGroup:SetTooltip(LFG_LIST_CROSS_FACTION_TOOLTIP:format(localizedFaction))
     end
 	
-	local AutoInvite = GUI:GetClass('CheckBox'):New(self)
+    local AutoInvite = GUI:GetClass('CheckBox'):New(self)
     do
         AutoInvite:SetPoint('BOTTOMRIGHT', self, 'TOPLEFT', 20, 7)
-        AutoInvite:SetText(L['自动邀请(需开语言过滤)'])
-        AutoInvite:SetChecked(setAutoInvite(not not Profile:GetSetting('AUTO_INVITE_JOIN')))
+        AutoInvite:SetText(L['自动邀请'])
+        AutoInvite:SetChecked(not not Profile:GetSetting('AUTO_INVITE_JOIN'))
         AutoInvite:SetScript('OnClick', function()
             Profile:SetSetting('AUTO_INVITE_JOIN', AutoInvite:GetChecked())
-			setAutoInvite(AutoInvite:GetChecked())
             ApplicantPanel:UpdateAutoInvite()
         end)
+        GUI:Embed(AutoInvite, 'Tooltip')
+        AutoInvite:SetTooltip('说明', '作为队长时，自动邀请新的申请者加入队伍')
+        AutoInvite:SetTooltipAnchor('ANCHOR_BOTTOMRIGHT')
     end
-	function setAutoInvite(checked)
-		if checked then
-			ConsoleExec("portal "..shortlang)
-			ConsoleExec("profanityFilter 1")
-		else 
-			ConsoleExec("portal TW")
-			ConsoleExec("profanityFilter 0")
-		end
-		return checked
-	end
 	
     --- summary
     local SummaryWidget = GUI:GetClass('TitleWidget'):New(CreateWidget) do

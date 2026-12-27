@@ -399,8 +399,21 @@ CATEGORY = {
             [420] = true, -- 毒牙祭坛（S2 新地下城，Coiled Isle）
             [141] = true, -- 诸王之眠（BFA 回归 S2 大秘境）
             [139] = true, -- 塞塔里斯神庙（BFA 回归 S2 大秘境）
-            [424] = true, -- 烈毒之渊（S2 新团本1，赛季开放后生效）
-            [429] = true, -- 潮缚石窟（S2 新团本2，赛季开放后生效）
+            [424] = true, -- 烈毒之渊（S2 新团本1）
+            [429] = true, -- 潮缚石窟（S2 新团本2）
+            [430] = true, -- 毒瀑深渊（S2 地下堡宿敌）
+            [431] = true, -- 纳拉多尔岛（S2 地下堡）
+            [432] = true, -- 荣耀之环（S2 地下堡）
+
+            -- 12.1.5 新增
+            [427] = true, -- 基希克斯破封（12.1.5 单首领团本）
+
+            -- 12.2 S3 预适配（上线后随客户端可用活动自动生效）
+            [425] = true, -- 世界之核（12.2 S3 8首领终局团本）
+            [435] = true, -- 斯雷加坚守之地（12.2 S3 新地下城）
+            [436] = true, -- 齿轮堡（12.2 S3 单首领团本）
+            [433] = true, -- 阿斯塔洛的苦痛（12.2 地下堡宿敌）
+            [434] = true, -- 心核隧途下行道（12.2 地下堡）
         },
         activities = {
             -- 世界首领不在团队副本菜单显示
@@ -409,6 +422,31 @@ CATEGORY = {
         },
     },
 }
+
+-- 赛季大秘境地下城 GroupID 列表（BrowseFilter 与 MenuService 共享同一数据源）
+-- 12.1 S2 轮换（当前 12.1.x 正式服）：
+-- 毒牙祭坛(420), 夺目谷(382), 密谋小径(396), 虚空之痕竞技场(398),
+-- 纳洛拉克的洞穴(392), 红玉新生法池(306), 诸王之眠(141), 塞塔里斯神庙(139)
+SEASON_DUNGEONS_S2 = { 420, 382, 396, 398, 392, 306, 141, 139 }
+
+-- 12.2 S3 轮换（客户端版本 >= 120200 时自动启用）：
+-- 斯雷加坚守之地(435), 迈萨拉洞窟(400), 魔导师平台(399), 巨石之核(58),
+-- 奥达曼：提尔的遗产(309), 赤红深渊(263), 地渊孢林(138), 钢铁码头(7)
+SEASON_DUNGEONS_S3 = { 435, 400, 399, 58, 309, 263, 138, 7 }
+
+-- Remix 地下城轮换
+SEASON_DUNGEONS_REMIX = { 127, 128, 112, 114, 115, 120, 113, 117, 118, 121, 119, 129, 133 }
+
+function GetSeasonDungeons()
+    if MEETINGSTONE_CHARACTER_DB and MEETINGSTONE_CHARACTER_DB.Remix then
+        return SEASON_DUNGEONS_REMIX
+    end
+    local _, _, _, tocVersion = GetBuildInfo()
+    if tocVersion and tocVersion >= 120200 then
+        return SEASON_DUNGEONS_S3
+    end
+    return SEASON_DUNGEONS_S2
+end
 RAID_CLASS_COLORS = {}
 CLASS_ICON_TCOORDS = {}
 for i = 1, GetNumClasses() do
@@ -433,25 +471,16 @@ setmetatable(ACTIVITY_LOOT_NAMES, defaultMeta)
 setmetatable(ACTIVITY_MODE_NAMES, defaultMeta)
 setmetatable(ACTIVITY_LOOT_LONG_NAMES, defaultMeta)
 
-MALL_CATEGORY_ICON_LIST = {
-    [0] = {0, 0.25, 0, 0.5},
-    [1] = {0.5, 0.75, 0.5, 1},
-    [2] = {0.25, 0.5, 0.5, 1},
-    [3] = {0, 0.25, 0.5, 1},
-    [4] = {0.75, 1, 0, 0.5},
-    [5] = {0.5, 0.75, 0, 0.5},
-    [6] = {0.25, 0.5, 0, 0.5},
-}
-
 ACTIVITY_NAME_CACHE = setmetatable({}, {
     __index = function(t, k)
         if type(k) ~= 'number' then
             return
         end
-		--2022-11-17
-		local activityInfo = C_LFGList.GetActivityInfoTable(k);
-        t[k] = activityInfo.fullName;
-        return t[k]
+        local activityInfo = C_LFGList.GetActivityInfoTable(k)
+        if activityInfo and activityInfo.fullName then
+            t[k] = activityInfo.fullName
+            return t[k]
+        end
     end,
 })
 
@@ -722,20 +751,6 @@ RAID_PROGRESSION_LIST = {
 
 DEFAULT_SPAMWORD = [[
 ]]
-
-ZONE_ACTIVITY_MAP = {
-    -- [1014] = true,  -- 达拉然
-    [1033] = '1-124-423-0', -- 苏拉玛
-    [1017] = '1-124-422-0', -- 风暴峡湾
-    [1024] = '1-124-421-0', -- 至高岭
-    [1018] = '1-124-420-0', -- 瓦尔莎拉
-    [1015] = '1-124-419-0', -- 阿苏纳
-    [1021] = '1-124-469-0', -- 破碎海滩
-    [1170] = '1-134-489-0', -- 玛凯雷
-    [1135] = '1-134-487-0', -- 克罗库恩
-    [1171] = '1-134-488-0', -- 安托兰废土
-    [1096] = '1-124-469-0', -- 艾萨拉之眼
-}
 
 CATEGORY_BASEFILTERS = {
     [1] = Enum.LFGListFilter.PvE,

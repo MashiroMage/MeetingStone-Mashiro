@@ -5,17 +5,9 @@ BrowsePanel = Addon:NewModule(CreateFrame('Frame'), 'BrowsePanel', 'AceEvent-3.0
 
 function BrowsePanel:OnInitialize()
     local gameLocale = GetLocale()
-    local lang
-	local shortlang
-    if gameLocale == "zhTW" then
-        lang = 'zhCN'
-		shortlang = 'TW'
-    else
-        lang = 'zhTW'
-		shortlang = 'CN'
-    end
+    local lang = gameLocale == "zhTW" and 'zhCN' or 'zhTW'
 
-    local enabled = C_LFGList.GetLanguageSearchFilter();
+    local enabled = C_LFGList.GetLanguageSearchFilter()
     enabled[lang] = true
     C_LFGList.SaveLanguageSearchFilter(enabled)
 
@@ -396,18 +388,21 @@ function BrowsePanel:OnInitialize()
                 if data.value == 'mplus' then
                     if self.BlzFilterPanel then
                         self.BlzFilterPanel:Show()
-                    end 
+                    end
                     if self.ExFilterPanel then
                         self.ExFilterPanel:Hide()
-                    end 
+                    end
                 else
                     if self.BlzFilterPanel then
                         self.BlzFilterPanel:Hide()
                     end
                     if self.ExFilterPanel then
                         self.ExFilterPanel:Show()
-                    end 
-                end    
+                    end
+                end
+                if self.UpdateFilterButtonBadge then
+                    self:UpdateFilterButtonBadge()
+                end
             end
             -- Modification end
         end)
@@ -580,105 +575,50 @@ function BrowsePanel:OnInitialize()
         quickJoinCheckBox:SetTooltipAnchor("ANCHOR_BOTTOMRIGHT")
     end
 
-    -- local quickJoinCheckBox = CreateFrame("CheckButton", "MeetingStone_QuickJoin", self, "UICheckButtonTemplate") do
-    -- quickJoinCheckBox:SetSize(24, 24)
-    -- quickJoinCheckBox:SetPoint('LEFT', LFGListFrame.SearchPanel.SearchBox, 'RIGHT', 10, 0)
-    -- MeetingStone_QuickJoinText:SetText("双击加入(专精职责)")
-    -- quickJoinCheckBox:SetScript("OnClick", function(self,event,arg1)
-    -- if self:GetChecked() then
-    -- Private_EnableQuickJoin = true
-    -- else
-    -- Private_EnableQuickJoin = false
-    -- end
-    -- MEETINGSTONE_UI_E_POINTS.QuickJoin = Private_EnableQuickJoin
-    -- end)
-    -- end
-
-
-    -- local AutoJoinCheckBox = CreateFrame("CheckButton", "MeetingStone_AutoJoinCheckBox", self, "UICheckButtonTemplate") do
-    -- AutoJoinCheckBox:SetSize(24, 24)
-    -- AutoJoinCheckBox:SetPoint('TOPLEFT', quickJoinCheckBox, 'TOPLEFT', 0, 24)
-    -- MeetingStone_AutoJoinCheckBoxText:SetText("自动进组")
-    -- AutoJoinCheckBox.tooltip = "自动同意来自集合石的邀请";
-    -- AutoJoinCheckBox:SetScript("OnClick", function()
-    -- NoticeBp()
-    -- end)
-    -- end
-	
-	function setAutoInvite(checked) 
-		if checked then
-			ConsoleExec("portal "..shortlang)
-			ConsoleExec("profanityFilter 1")
-		else 
-			ConsoleExec("portal TW")
-			ConsoleExec("profanityFilter 0")
-		end
-		return checked
-	end
+    local function logText(text)
+        print(date("[%H:%M:%S] ") .. text)
+    end
 
     local AutoJoinCheckBox = GUI:GetClass('CheckBox'):New(self)
     do
         AutoJoinCheckBox:SetPoint('TOPLEFT', quickJoinCheckBox, 'TOPLEFT', 0, 24)
         AutoJoinCheckBox:SetText(L['自动进组'])
-        --AutoJoinCheckBox.tooltip(['自动同意来自集合石的邀请'])
         AutoJoinCheckBox:SetSize(24, 24)
-		AutoJoinCheckBox:SetChecked(setAutoInvite(not not Profile:GetSetting('AUTO_JOIN')))
+        AutoJoinCheckBox:SetChecked(not not Profile:GetSetting('AUTO_JOIN'))
         AutoJoinCheckBox:SetScript("OnClick", function()
-			Profile:SetSetting('AUTO_JOIN', AutoJoinCheckBox:GetChecked())
-            NoticeBp()
+            local checked = AutoJoinCheckBox:GetChecked()
+            Profile:SetSetting('AUTO_JOIN', checked)
+            logText((checked and '|cFF00FF00开启|r' or '|cFFFF0000关闭|r') .. '自动进组')
         end)
-        -- 2022-11-19 修改提示位置
         GUI:Embed(AutoJoinCheckBox, 'Tooltip')
-        AutoJoinCheckBox:SetTooltip("说明", "自动同意来自集合石的邀请")
+        AutoJoinCheckBox:SetTooltip("说明", "自动同意来自集合石的邀请并自动确认职责")
         AutoJoinCheckBox:SetTooltipAnchor("ANCHOR_BOTTOMRIGHT")
     end
 
-    function NoticeBp()
-        if AutoJoinCheckBox:GetChecked() then
-            --MEETINGSTONE_UI_E_POINTS.AutoJoinCheckBox = true
-            logText('\124cFF00FF00开启\124r' .. '自动进组')
-        else
-            --MEETINGSTONE_UI_E_POINTS.AutoJoinCheckBox = false
-            logText('\124cFFFF0000关闭\124r' .. '自动进组')
-        end
-		setAutoInvite(AutoJoinCheckBox:GetChecked())
-    end
-
-
-    LFDRoleCheckPopup:SetScript("OnShow", function()
+    LFDRoleCheckPopup:HookScript("OnShow", function()
         if AutoJoinCheckBox:GetChecked() then
             LFDRoleCheckPopupAccept_OnClick()
             logText("确认职责")
         end
     end)
 
-    function logText(text)
-        print(date("[%H:%M:%S] ") .. text)
-    end
-
-    LFGListInviteDialog:SetScript("OnShow", function(self)
-        if AutoJoinCheckBox:GetChecked() then
-            local _, status, _, _, role = C_LFGList.GetApplicationInfo(LFGListInviteDialog.resultID)
+    LFGListInviteDialog:HookScript("OnShow", function()
+        if AutoJoinCheckBox:GetChecked() and LFGListInviteDialog.resultID then
+            local _, status = C_LFGList.GetApplicationInfo(LFGListInviteDialog.resultID)
             if status == "invited" then
                 LFGListInviteDialog.AcceptButton:Click()
-            end
-            if status == "inviteaccepted" then
+            elseif status == "inviteaccepted" then
                 LFGListInviteDialog.AcknowledgeButton:Click()
             end
         end
     end)
 
-    if (MEETINGSTONE_UI_E_POINTS.QuickJoin ~= nil) then
+    if MEETINGSTONE_UI_E_POINTS.QuickJoin ~= nil then
         quickJoinCheckBox:SetChecked(MEETINGSTONE_UI_E_POINTS.QuickJoin)
         Private_EnableQuickJoin = MEETINGSTONE_UI_E_POINTS.QuickJoin
     end
 
-
-    --if (MEETINGSTONE_UI_E_POINTS ~= nil and MEETINGSTONE_UI_E_POINTS.AutoJoinCheckBox ~= nil) then
-        --AutoJoinCheckBox:SetChecked(MEETINGSTONE_UI_E_POINTS.AutoJoinCheckBox)
-    --end
-
-    -- 申请/拒绝计数器（每次登陆重置）
+    -- 申请/拒绝计数器（每次登录重置）
     local appCount, rejCount = 0, 0
 
     local AppCounter = self:CreateFontString(nil, 'ARTWORK', 'GameFontHighlightRight')
@@ -693,11 +633,11 @@ function BrowsePanel:OnInitialize()
 
     local appCounterFrame = CreateFrame('Frame')
     appCounterFrame:RegisterEvent('LFG_LIST_APPLICATION_STATUS_UPDATED')
-    appCounterFrame:SetScript('OnEvent', function(_, _, resultid, status)
+    appCounterFrame:SetScript('OnEvent', function(_, _, _, status)
         if status == 'applied' then
             appCount = appCount + 1
             UpdateAppCounter()
-        elseif status == 'declined' or status == 'timeout' then
+        elseif status == 'declined' or status == 'declined_full' or status == 'declined_delisted' or status == 'timedout' or status == 'timeout' then
             rejCount = rejCount + 1
             UpdateAppCounter()
         end
@@ -798,7 +738,7 @@ function BrowsePanel:OnInitialize()
     local showGroupCheckBox = GUI:GetClass('CheckBox'):New(self)
     do
         showGroupCheckBox:SetSize(24, 24)
-        showGroupCheckBox:SetPoint('LEFT', autoJoinCheckBox, 'RIGHT', 80, 0)
+        showGroupCheckBox:SetPoint('LEFT', AutoJoinCheckBox, 'RIGHT', 80, 0)
         showGroupCheckBox:SetText("仅展示本阵营活动")
         showGroupCheckBox:SetChecked(not not Profile:GetSetting("ONLY_SHOW_SELF_GROUP"))
         showGroupCheckBox:SetScript("OnClick", function()
@@ -1122,48 +1062,6 @@ function BrowsePanel:OnFilterButtonClicked()
         end,
     }, { text = CANCEL },
     })
-end
-
-function BrowsePanel:ToggleActivityMenu(anchor, activity)
-    local usable, reason = self:CheckSignUpStatus(activity)
-
-    GUI:ToggleMenu(anchor, {
-        {
-            text = activity:GetName(),
-            isTitle = true,
-            notCheckable = true,
-        },
-        {
-            text = WHISPER_LEADER,
-            func = function() ChatFrame_SendTell(activity:GetLeader()) end,
-            disabled = not activity:GetLeader(), -- or not activity:IsApplication(),
-            tooltipTitle = not activity:IsApplication() and WHISPER,
-            tooltipText = not activity:IsApplication() and LFG_LIST_MUST_SIGN_UP_TO_WHISPER,
-            tooltipOnButton = true,
-            tooltipWhileDisabled = true,
-        },
-        {
-            --20220603 易安玥 修改到新的举报菜单
-            text = LFG_LIST_REPORT_GROUP_FOR,
-            func = function()
-                LFGList_ReportListing(activity:GetID(), activity:GetLeader());
-                LFGListSearchPanel_UpdateResultList(LFGListFrame.SearchPanel);
-            end,
-
-        },
-        {
-            --20220620 易安玥 增加举报广告
-            text = REPORT_GROUP_FINDER_ADVERTISEMENT,
-            notCheckable = true,
-            func = function()
-                LFGList_ReportAdvertisement(activity:GetID(), activity:GetLeader());
-                LFGListSearchPanel_UpdateResultList(LFGListFrame.SearchPanel);
-            end,
-        },
-        {
-            text = CANCEL,
-        },
-    }, 'cursor')
 end
 
 function BrowsePanel:GetCurrentActivity()
